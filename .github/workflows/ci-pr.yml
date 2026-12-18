@@ -30,3 +30,33 @@ jobs:
           # loads every route but never connects, so a placeholder is enough.
           # Not a secret.
           DATABASE_URL: postgresql://build:build@localhost:5432/build
+
+  # Integration and end-to-end tests against the local test stack (test-stack/):
+  # a throwaway Postgres and Redis in Docker. No secrets, no shared database.
+  integration-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Start the test stack
+        run: test-stack/up.sh
+
+      - name: Integration tests
+        run: . test-stack/env.sh && npx vitest run --project integration
+
+      - name: Install Playwright
+        run: npx playwright install chromium --with-deps
+
+      - name: E2E tests
+        run: . test-stack/env.sh && npx playwright test --config e2e/playwright.config.ts
+
+      - name: Stop the test stack
+        if: always()
+        run: test-stack/down.sh

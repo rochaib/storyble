@@ -44,3 +44,5 @@ next-env.d.ts
 # playwright
 /e2e/test-results/
 /e2e/playwright-report/
+/test-stack/neon-proxy/node_modules
+/test-results

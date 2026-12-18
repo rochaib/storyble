@@ -11,6 +11,8 @@
     "test:api": "vitest run --project api",
     "test:integration": "vitest run --project integration",
     "test:e2e": "npx playwright test --config e2e/playwright.config.ts",
+    "stack:up": "test-stack/up.sh",
+    "stack:down": "test-stack/down.sh",
     "test:all": "vitest run && npx playwright test --config e2e/playwright.config.ts",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
