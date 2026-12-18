@@ -20,11 +20,18 @@ export default defineConfig({
       name: 'mobile',
       use: {
         ...devices['Pixel 5'],
+        // Each project gets its own rate-limit bucket (the app limits game
+        // creation per x-forwarded-for), so the projects don't use up each
+        // other's allowance.
+        extraHTTPHeaders: { 'x-forwarded-for': '10.0.0.1' },
       },
     },
     {
       name: 'desktop',
-      use: { viewport: { width: 1280, height: 720 } },
+      use: {
+        viewport: { width: 1280, height: 720 },
+        extraHTTPHeaders: { 'x-forwarded-for': '10.0.0.2' },
+      },
     },
   ],
   webServer: {
