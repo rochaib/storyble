@@ -34,7 +34,8 @@ jobs:
   # Integration and end-to-end tests against the local test stack (test-stack/):
   # a throwaway Postgres and Redis in Docker. No secrets, no shared database.
   integration-e2e:
-    runs-on: ubuntu-latest
+    # Playwright 1.59 can't install Chromium on Ubuntu 26.04 (today's ubuntu-latest).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 

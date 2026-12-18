@@ -6,7 +6,8 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Playwright 1.59 can't install Chromium on Ubuntu 26.04 (today's ubuntu-latest).
+    runs-on: ubuntu-24.04
     env:
       TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
       DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
