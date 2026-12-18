@@ -1,0 +1,123 @@
+# Medicode: fixes a bug when the owner adds the `agent:fix` label to an issue.
+#
+# medicode (an AI agent from rochaib/more-ai) reproduces the bug with a failing
+# test, fixes it, records a before-and-after video and opens a pull request.
+# fix-verifier, a second agent, then checks the fix independently and posts its
+# verdict. Nothing is merged or deployed: that stays with the owner.
+#
+# Needs these repository secrets (see .claude/automation.md):
+#   CLAUDE_CODE_OAUTH_TOKEN    from `claude setup-token` (runs on your Claude plan)
+#   MEDICODE_APP_ID            the medicode GitHub App's ID
+#   MEDICODE_APP_PRIVATE_KEY   the app's private key
+name: Medicode — fix
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+  actions: read
+
+# One fix at a time, never cancelled midway.
+concurrency:
+  group: medicode
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    # Only the owner can start a fix. Medicode checks this again itself.
+    if: github.event.label.name == 'agent:fix' && github.event.sender.login == 'rochaib'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      ISSUE: ${{ github.event.issue.number }}
+      DAILY_CAP: 3
+    steps:
+      - name: Daily cap
+        id: cap
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          today=$(date -u +%F)
+          started=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/medicode-fix.yml/runs?created=>=$today&per_page=100" \
+            --jq '[.workflow_runs[] | select(.id != '"$GITHUB_RUN_ID"' and .conclusion != "skipped")] | length')
+          echo "Fix runs started today: $started (cap $DAILY_CAP)"
+          if [ "$started" -ge "$DAILY_CAP" ]; then echo "over=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Get the medicode app's token
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.MEDICODE_APP_ID }}
+          private-key: ${{ secrets.MEDICODE_APP_PRIVATE_KEY }}
+          owner: rochaib
+          repositories: storyble,more-ai
+
+      - name: Over the cap
+        if: steps.cap.outputs.over == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="**medicode:** Today's limit of $DAILY_CAP fixes is reached, so I haven't started. Remove and re-add \`agent:fix\` tomorrow to start."
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ steps.app.outputs.token }}
+          fetch-depth: 0
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rochaib/more-ai
+          token: ${{ steps.app.outputs.token }}
+          path: .more-ai
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: |
+          npm ci
+          npm install -g @anthropic-ai/claude-code
+          npx playwright install chromium --with-deps
+          command -v ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
+
+      - name: Commit as the medicode app
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          id=$(gh api "users/${APP_SLUG}[bot]" --jq .id)
+          git config --global user.name "${APP_SLUG}[bot]"
+          git config --global user.email "${id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          echo ".more-ai/" >> .git/info/exclude
+
+      - name: Start the local test stack
+        run: if [ -x test-stack/up.sh ]; then test-stack/up.sh; fi
+
+      - name: Fix and verify
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          [ -f test-stack/env.sh ] && . test-stack/env.sh
+          .more-ai/plugins/medicode/scripts/run-fix.sh \
+            --repo "$GITHUB_REPOSITORY" --issue "$ISSUE" --budget 5 --logs "$RUNNER_TEMP/medicode-logs"
+
+      - name: Update the bug dashboard
+        if: always() && steps.app.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: node .more-ai/plugins/medicode/scripts/bug-dashboard.mjs --repo "$GITHUB_REPOSITORY"
+
+      - name: Keep the transcripts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: medicode-${{ github.event.issue.number }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/medicode-logs
+          retention-days: 14
+          if-no-files-found: ignore

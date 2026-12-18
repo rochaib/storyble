@@ -1,0 +1,84 @@
+# Medicode's daily round: triage new bug reports, then rebuild the bug
+# dashboard (the issue labelled `dashboard`). Triage rates reports and asks for
+# missing details. It never changes code or starts a fix.
+#
+# Same secrets as medicode-fix.yml (see .claude/automation.md).
+name: Medicode — daily triage
+
+on:
+  schedule:
+    - cron: "17 7 * * *"   # 07:17 UTC, before the game's 09:00 timeout job
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: medicode
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Get the medicode app's token
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.MEDICODE_APP_ID }}
+          private-key: ${{ secrets.MEDICODE_APP_PRIVATE_KEY }}
+          owner: rochaib
+          repositories: storyble,more-ai
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rochaib/more-ai
+          token: ${{ steps.app.outputs.token }}
+          path: .more-ai
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm install -g @anthropic-ai/claude-code
+
+      - name: Anything to triage?
+        id: todo
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          n=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=status:triage&per_page=50" --jq '[.[] | select(.pull_request | not)] | length')
+          echo "Issues waiting for triage: $n"
+          echo "count=$n" >> "$GITHUB_OUTPUT"
+
+      - name: Triage
+        if: steps.todo.outputs.count != '0'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          MORE_AI_GUARD_LOG: ${{ runner.temp }}/guard.log
+        run: |
+          claude -p "Triage the open bug reports in $GITHUB_REPOSITORY with your triage skill (medicode:triage). You're running unattended: nobody can answer questions." \
+            --plugin-dir .more-ai/plugins/medicode --agent medicode:medicode \
+            --allowedTools "Bash Read Grep Glob Skill" --max-budget-usd 2 \
+            --output-format stream-json --verbose > "$RUNNER_TEMP/triage.jsonl"
+          node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").split("\n").filter(Boolean).map(x=>{try{return JSON.parse(x)}catch{return{}}}).filter(e=>e.type==="result").pop(); console.log(l?.result ?? "(no result)")' "$RUNNER_TEMP/triage.jsonl"
+
+      - name: Update the bug dashboard
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: node .more-ai/plugins/medicode/scripts/bug-dashboard.mjs --repo "$GITHUB_REPOSITORY"
+
+      - name: Keep the transcript
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: medicode-triage-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/triage.jsonl
+            ${{ runner.temp }}/guard.log
+          retention-days: 14
+          if-no-files-found: ignore
