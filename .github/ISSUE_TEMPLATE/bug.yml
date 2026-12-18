@@ -1,0 +1,66 @@
+name: Bug report
+description: Something in Storyble doesn't work the way it should.
+labels: ["bug", "status:triage", "source:user"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting this. The more exact you are, the faster it gets fixed.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you saw, including any error message.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you did, step by step, so someone else can see the same thing.
+      placeholder: |
+        1. Create a game with 3 players and a 5-minute timeout
+        2. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - Creating a game
+        - Joining a game
+        - Lobby
+        - Taking a turn
+        - Waiting for my turn
+        - Story reveal or sharing
+        - Admin
+        - Notifications
+        - Somewhere else
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: How bad is it?
+      options:
+        - Critical - the app is down or data is lost
+        - High - I can't finish a game
+        - Normal - it's wrong, but there's a way around it
+        - Low - cosmetic or minor
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: e.g. iPhone 15, Safari
+  - type: input
+    id: game
+    attributes:
+      label: Game link or code, if you have one

@@ -25,3 +25,8 @@ jobs:
 
       - name: Build
         run: npx next build
+        env:
+          # lib/db.ts throws at import if DATABASE_URL is missing. The build
+          # loads every route but never connects, so a placeholder is enough.
+          # Not a secret.
+          DATABASE_URL: postgresql://build:build@localhost:5432/build
