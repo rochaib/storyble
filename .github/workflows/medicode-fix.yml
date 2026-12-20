@@ -19,31 +19,31 @@ permissions:
   contents: read
   actions: read
 
-# One fix at a time, never cancelled midway.
-concurrency:
-  group: medicode
-  cancel-in-progress: false
+# One fix at a time: each run waits for earlier ones (the "Wait for earlier
+# fixes" step). A concurrency group isn't used because GitHub cancels all but
+# the newest waiting run in a group, which would drop fixes.
 
 jobs:
   fix:
     # Only the owner can start a fix. Medicode checks this again itself.
     if: github.event.label.name == 'agent:fix' && github.event.sender.login == 'rochaib'
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    # Includes time spent waiting for earlier fixes (the maximum GitHub allows).
+    timeout-minutes: 360
     env:
       ISSUE: ${{ github.event.issue.number }}
-      DAILY_CAP: 3
     steps:
-      - name: Daily cap
-        id: cap
+      - name: Wait for earlier fixes
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          today=$(date -u +%F)
-          started=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/medicode-fix.yml/runs?created=>=$today&per_page=100" \
-            --jq '[.workflow_runs[] | select(.id != '"$GITHUB_RUN_ID"' and .conclusion != "skipped")] | length')
-          echo "Fix runs started today: $started (cap $DAILY_CAP)"
-          if [ "$started" -ge "$DAILY_CAP" ]; then echo "over=true" >> "$GITHUB_OUTPUT"; fi
+          while true; do
+            earlier=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/medicode-fix.yml/runs?per_page=100" \
+              --jq '[.workflow_runs[] | select(.id < '"$GITHUB_RUN_ID"' and (.status == "in_progress" or .status == "queued" or .status == "waiting"))] | length')
+            [ "$earlier" -eq 0 ] && break
+            echo "Waiting for $earlier earlier fix run(s) to finish..."
+            sleep 60
+          done
 
       - name: Get the medicode app's token
         id: app
@@ -53,14 +53,6 @@ jobs:
           private-key: ${{ secrets.MEDICODE_APP_PRIVATE_KEY }}
           owner: rochaib
           repositories: storyble,more-ai
-
-      - name: Over the cap
-        if: steps.cap.outputs.over == 'true'
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="**medicode:** Today's limit of $DAILY_CAP fixes is reached, so I haven't started. Remove and re-add \`agent:fix\` tomorrow to start."
-          exit 1
 
       - uses: actions/checkout@v4
         with:

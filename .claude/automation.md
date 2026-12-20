@@ -4,7 +4,7 @@ Two workflows run medicode on its own:
 
 | Workflow | When | What |
 |---|---|---|
-| `medicode-fix.yml` | You add `agent:fix` to an issue | medicode fixes it and opens a pull request, then fix-verifier checks it and posts its verdict. At most 3 a day, one at a time |
+| `medicode-fix.yml` | You add `agent:fix` to an issue | medicode fixes it and opens a pull request, then fix-verifier checks it and posts its verdict. One at a time: each waits for the one before it. No daily limit |
 | `medicode-daily.yml` | Every day at 07:17 UTC (or by hand) | Triage of new reports, then the bug dashboard (#3) is rebuilt |
 
 They run on your Claude plan, and act on GitHub as a **medicode GitHub App**, so
