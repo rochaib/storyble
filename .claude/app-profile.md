@@ -80,9 +80,8 @@ test database.
 ## Data and accounts
 
 Use test data only: the local test stack, whose values in `test-stack/env.sh`
-are all local dummies (admin password `local-admin`). `ci-main.yml` also has a
-separate Neon test database and test Redis (`TEST_DATABASE_URL`,
-`TEST_UPSTASH_*` secrets). Never use production data, and
+are all local dummies (admin password `local-admin`). Both CI workflows use
+the same stack, so CI needs no database secrets. Never use production data, and
 never read `.env` files.
 
 ## How turns work (read before touching game logic)
