@@ -127,3 +127,10 @@ From the history of fix commits:
 - **Owner:** `rochaib`. Only the owner adds `agent:fix`, which starts a medicode
   fix.
 - The pinned "Bug dashboard" issue summarizes open bugs.
+
+## Automation
+
+`medicode-fix.yml` runs medicode and fix-verifier when the owner adds
+`agent:fix`, and `medicode-daily.yml` triages new reports and rebuilds the bug
+dashboard every day. They act as the medicode GitHub App. Setup and how to turn
+them off: `.claude/automation.md`.
