@@ -37,12 +37,17 @@ export async function GET(
     })
   }
 
+  // A round can have no turn row: the timeout cron advances rounds without
+  // saving a sentence. Use the last sentence actually written, or the
+  // opening line if nobody has written one yet.
   const [turn] = await sql`
     SELECT sentence FROM turns
-    WHERE game_id = ${id} AND round_number = ${game.current_round - 1}
+    WHERE game_id = ${id} AND round_number < ${game.current_round}
+    ORDER BY round_number DESC
+    LIMIT 1
   `
   return NextResponse.json({
-    previous_sentence: turn.sentence,
+    previous_sentence: turn?.sentence ?? game.opening_line,
     round: game.current_round,
     total_rounds: game.total_rounds,
   })
