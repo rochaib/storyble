@@ -46,11 +46,21 @@ Just this one: `rochaib/storyble`.
 | Install | `npm ci` | No | About 1 minute |
 | Type check | `npx tsc --noEmit` | No | About 3 s |
 | Fast tests (unit and mocked API) | `npx vitest run --project unit --project api` | No | About 2 s, 61 tests |
-| Integration tests | `npx vitest run --project integration` | Yes: `TEST_DATABASE_URL` (Neon), test Upstash | |
-| End-to-end tests | `npx playwright test --config e2e/playwright.config.ts` | Yes: the app running against a test database and Redis | |
-| Build | `npx next build` | No | |
+| Start the local test stack | `test-stack/up.sh`, then `. test-stack/env.sh` | Docker | About 6 s |
+| Integration tests | `npx vitest run --project integration` | The local test stack | Under 1 s, 2 tests |
+| End-to-end tests | `npx playwright test --config e2e/playwright.config.ts` (add `--project desktop` for half the time) | The local test stack. Playwright starts the app itself | About 25 s per project, 8 tests |
+| Stop the local test stack | `test-stack/down.sh` | | |
+| Build | `npx next build` | No (CI gives it a placeholder `DATABASE_URL`) | |
 
 The pre-push hook (`.husky/pre-push`) runs the type check and the fast tests.
+
+**Local test stack** (`test-stack/`, see its README): a throwaway Postgres and
+Redis in Docker, behind the same HTTP interfaces the app uses in production
+(Neon and Upstash). Every run starts from an empty, freshly migrated database
+held in memory. If Docker isn't running, start it (`dockerd &`) or report that
+the integration and end-to-end layers couldn't run. If Playwright can't find its
+browser and one is preinstalled, set `PLAYWRIGHT_CHROMIUM_PATH` to it (in Claude
+cloud sessions: `/opt/pw-browsers/chromium`).
 
 ## Test layers
 
@@ -58,18 +68,21 @@ The pre-push hook (`.husky/pre-push`) runs the type check and the fast tests.
 |---|---|---|
 | Unit | `__tests__/unit/` | Pure functions in `lib/` |
 | Mocked API | `__tests__/api/` | Route handlers with `__tests__/helpers/mock-db.ts` (`createMockSql().whenQuery(/regex/).returns([...])`) and `mock-request.ts`. A query with no matching mock returns `[]` |
-| Integration | `__tests__/integration/` | Real Neon database, wiped before each run |
+| Integration | `__tests__/integration/` | Real Postgres (the local test stack, or Neon in `ci-main.yml`), wiped after each test |
 | End-to-end | `e2e/tests/` | Playwright, mobile (Pixel 5) and desktop. Helpers in `e2e/tests/helpers.ts` |
 | Components | None yet | jsdom and Testing Library are installed, but Vitest has no project for them. UI bugs need one added |
 
 CI runs the type check, fast tests and build on pull requests
-(`.github/workflows/ci-pr.yml`), and adds integration and end-to-end tests on
-`main` (`ci-main.yml`).
+(`.github/workflows/ci-pr.yml`), plus integration and end-to-end tests on the
+local test stack. On `main` (`ci-main.yml`) it runs them all against the Neon
+test database.
 
 ## Data and accounts
 
-Use test data only. CI has a separate test database and test Redis
-(`TEST_DATABASE_URL`, `TEST_UPSTASH_*` secrets). Never use production data, and
+Use test data only: the local test stack, whose values in `test-stack/env.sh`
+are all local dummies (admin password `local-admin`). `ci-main.yml` also has a
+separate Neon test database and test Redis (`TEST_DATABASE_URL`,
+`TEST_UPSTASH_*` secrets). Never use production data, and
 never read `.env` files.
 
 ## How turns work (read before touching game logic)

@@ -1,12 +1,15 @@
 import { neon, Pool } from '@neondatabase/serverless'
 import fs from 'fs'
 import path from 'path'
+import { configureLocalNeonProxy } from '@/lib/neon-local'
 
 const TEST_DB_URL = process.env.TEST_DATABASE_URL
 
 if (!TEST_DB_URL) {
   throw new Error('TEST_DATABASE_URL is required for integration tests')
 }
+
+configureLocalNeonProxy()
 
 export const testSql = neon(TEST_DB_URL)
 
